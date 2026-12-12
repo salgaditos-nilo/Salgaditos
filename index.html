@@ -71,7 +71,9 @@ const CFG={
   /* Endereço/condições de retirada — preencha quando quiser exibir. Ex.: "Retirar na Rua X, 10" */
   retirada:"",
   /* Pagamento online (Pix/cartão pelo Mercado Pago) exige backend — ver instruções. Enquanto false, essas opções são combinadas com a loja. */
-  pagamentoOnline:false
+  pagamentoOnline:false,
+  /* Chave Pix da loja para o cliente copiar. Ex.: pix:{chave:"seu@email.com",tipo:"E-mail",nome:"Salgaditos"} */
+  pix:{chave:"60916738000125",tipo:"CNPJ",nome:""}
 };
 const P=[
 {cat:"Salgadinhos",d:"Bolinha de queijo, coxinha, quibe, aipim com carne moída e enroladinho de salsicha.",items:[{id:"sg",n:"Salgadinhos",v:[["15 unidades",12],["50 unidades",35],["100 unidades",60]]}]},
@@ -117,11 +119,11 @@ function cartView(){
  <div style="text-align:right"><div class="qty"><button onclick="cq(${i},-1)">−</button><span>${c.q}</span><button onclick="cq(${i},1)">+</button></div><button onclick="cq(${i},-999)" style="background:none;border:0;color:#9b1c1c;font-weight:800;margin-top:4px">Excluir</button></div></div>`).join("")+
  `<div class="tot big"><span>Subtotal</span><span>${R(sub())}</span></div><div class="row"><button class="btn alt" onclick="closeS()">Continuar comprando</button><button class="btn" onclick="checkout()">Finalizar pedido</button></div>`}
 function cq(i,d){cart[i].q+=d;if(cart[i].q<1)cart.splice(i,1);save();bar();cartView()}
-let F={tipo:"entrega",pag:"",bairro:"",troco:"",semTroco:false,nome:"",tel:"",end:"",comp:"",obs:""};
+let F={tipo:"entrega",pag:"",bairro:"",troco:"",semTroco:false,nome:"",tel:"",end:"",comp:"",obs:"",cep:"",num:""};
 try{Object.assign(F,JSON.parse(localStorage.getItem("slg_f")||"{}"))}catch(e){}
 const fee=()=>{if(F.tipo!="entrega")return 0;const b=CFG.bairros.find(b=>b.n==F.bairro);return b?b.fee:0};
 const total=()=>sub()+fee();
-function grab(){["nome","tel","end","comp","obs","bairro","troco"].forEach(k=>{const e=document.getElementById("i_"+k);if(e)F[k]=e.value});try{localStorage.setItem("slg_f",JSON.stringify({nome:F.nome,tel:F.tel,end:F.end,comp:F.comp,bairro:F.bairro}))}catch(e){}}
+function grab(){["nome","tel","cep","end","num","comp","obs","bairro","troco"].forEach(k=>{const e=document.getElementById("i_"+k);if(e)F[k]=e.value});try{localStorage.setItem("slg_f",JSON.stringify({nome:F.nome,tel:F.tel,cep:F.cep,end:F.end,num:F.num,comp:F.comp,bairro:F.bairro}))}catch(e){}}
 function checkout(){grab();
  const ent=F.tipo=="entrega",pgs=[["Pix","Pix"],["Crédito","Cartão de crédito"],["Débito","Cartão de débito"],["Dinheiro","Dinheiro"]];
  const tr=parseFloat(String(F.troco).replace(",","."))||0;
@@ -130,12 +132,15 @@ function checkout(){grab();
  ${!ent&&CFG.retirada?`<div class="note">${CFG.retirada}</div>`:""}
  <label for="i_nome">Nome completo</label><input id="i_nome" autocomplete="name" value="${F.nome}">
  <label for="i_tel">Telefone para contato</label><input id="i_tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 9XXXX-XXXX" value="${F.tel}">
- ${ent?`<label for="i_bairro">Bairro</label>${CFG.bairros.length?`<select id="i_bairro" onchange="grab();checkout()"><option value="">Selecione…</option>${CFG.bairros.map(b=>`<option ${F.bairro==b.n?"selected":""} value="${b.n}">${b.n} — ${R(b.fee)}</option>`).join("")}</select>`:`<input id="i_bairro" autocomplete="address-level3" value="${F.bairro}">`}
- <label for="i_end">Endereço completo (rua e número)</label><input id="i_end" autocomplete="street-address" value="${F.end}">
+ ${ent?`<label for="i_cep">CEP</label><input id="i_cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" value="${F.cep}" oninput="cepIn(this)"><div id="cepst" style="font-size:13px;font-weight:600;margin-top:4px"></div>
+ <label for="i_end">Rua</label><input id="i_end" autocomplete="address-line1" value="${F.end}">
+ <label for="i_num">Número</label><input id="i_num" inputmode="numeric" value="${F.num}">
+ <label for="i_bairro">Bairro</label>${CFG.bairros.length?`<select id="i_bairro" onchange="grab();checkout()"><option value="">Selecione…</option>${CFG.bairros.map(b=>`<option ${F.bairro==b.n?"selected":""} value="${b.n}">${b.n} — ${R(b.fee)}</option>`).join("")}</select>`:`<input id="i_bairro" autocomplete="address-level3" value="${F.bairro}">`}
+ 
  <label for="i_comp">Complemento ou referência</label><input id="i_comp" value="${F.comp}">`:""}
  <label for="i_obs">Observações do pedido</label><textarea id="i_obs" rows="2">${F.obs}</textarea>
  <label>Forma de pagamento</label><div class="pay">${pgs.map(p=>`<button class="chip ${F.pag==p[0]?"sel":""}" onclick="setF('pag','${p[0]}')">${p[1]}</button>`).join("")}</div>
- ${["Pix","Crédito","Débito"].includes(F.pag)?`<div class="note">${CFG.pagamentoOnline?"":"O pagamento online ainda não está ativado nesta loja. Ao enviar o pedido, a loja combina com você o "+F.pag+" (na entrega/retirada ou pelo WhatsApp). O pedido só é confirmado como pago pela loja."}</div>`:""}
+ ${F.pag=="Pix"&&CFG.pix.chave?`<div class="card" style="margin-top:10px"><div style="font-size:13px">Chave Pix (${CFG.pix.tipo})</div><div style="font-weight:800;word-break:break-all;margin:4px 0">${CFG.pix.chave}</div><div>Valor: <b>${R(total())}</b></div><div class="row"><button class="btn" onclick="copiaPix()">COPIAR PIX</button></div><div class="note"><b>Como pagar:</b> toque em COPIAR PIX, abra o app do seu banco, escolha Pix, cole a chave e digite o valor acima. Confira o nome do recebedor na tela do banco e depois envie o comprovante no WhatsApp.</div></div>`:["Pix","Crédito","Débito"].includes(F.pag)?`<div class="note">${CFG.pagamentoOnline?"":"O pagamento online ainda não está ativado nesta loja. Ao enviar o pedido, a loja combina com você o "+F.pag+" (na entrega/retirada ou pelo WhatsApp). O pedido só é confirmado como pago pela loja."}</div>`:""}
  ${F.pag=="Dinheiro"?`<label for="i_troco">Vai pagar com quanto?</label><input id="i_troco" inputmode="decimal" placeholder="Ex.: 50" value="${F.troco}" ${F.semTroco?"disabled":""} oninput="grab();tr()">
  <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" style="width:22px;height:22px" ${F.semTroco?"checked":""} onchange="F.semTroco=this.checked;grab();checkout()"> Não preciso de troco</label><div id="trc"></div>`:""}
  <div style="margin-top:16px"><div class="tot"><span>Subtotal</span><span>${R(sub())}</span></div>
@@ -144,6 +149,18 @@ function checkout(){grab();
  <div class="row"><button class="btn alt" onclick="grab();cartView()">Voltar</button></div>
  <div class="row"><button class="btn wa" onclick="send()">ENVIAR PEDIDO PELO WHATSAPP</button></div>
  <p style="font-size:12px;opacity:.8">Enviar o pedido não confirma pagamento. A loja confirma o recebimento.</p>`;tr()}
+function cepIn(e){let v=e.value.replace(/\D/g,"").slice(0,8);e.value=v.length>5?v.slice(0,5)+"-"+v.slice(5):v;grab();if(v.length==8)cepBusca(v)}
+async function cepBusca(v){const st=document.getElementById("cepst");st.textContent="Buscando endereço…";
+ try{const r=await fetch("https://viacep.com.br/ws/"+v+"/json/");const d=await r.json();
+  if(d.erro){st.textContent="CEP não encontrado. Preencha a rua e o bairro.";return}
+  F.end=d.logradouro||F.end;F.bairro=d.bairro||F.bairro;
+  const b=document.getElementById("i_bairro"),e=document.getElementById("i_end");if(e)e.value=F.end;if(b)b.value=F.bairro;
+  st.textContent="";if(b&&b.tagName=="SELECT"){grab();checkout();return}
+  const n=document.getElementById("i_num");if(n)n.focus();grab()
+ }catch(x){st.textContent="Não deu para buscar o CEP agora. Preencha a rua e o bairro."}}
+function copiaPix(){const t=CFG.pix.chave,ok=()=>toast("✔ Pix copiado!");
+ const fb=()=>{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");ok()}catch(e){toast("Copie a chave manualmente")}a.remove()};
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok).catch(fb);else fb()}
 function setF(k,v){grab();F[k]=v;checkout()}
 function tr(){const e=document.getElementById("trc");if(!e)return;const v=parseFloat(String(F.troco).replace(",","."));
  if(F.semTroco||!F.troco){e.innerHTML="";return}
@@ -152,7 +169,9 @@ function send(){grab();const ent=F.tipo=="entrega",er=[];
  if(F.nome.trim().split(/\s+/).length<2)er.push("Informe seu nome completo.");
  if(F.tel.replace(/\D/g,"").length<10)er.push("Informe um telefone com DDD.");
  if(ent&&!F.bairro.trim())er.push("Informe o bairro.");
- if(ent&&F.end.trim().length<5)er.push("Informe o endereço completo.");
+ if(ent&&F.cep.replace(/\D/g,"").length!=8)er.push("Informe o CEP.");
+ if(ent&&F.end.trim().length<3)er.push("Informe a rua.");
+ if(ent&&!F.num.trim())er.push("Informe o número.");
  if(!F.pag)er.push("Escolha a forma de pagamento.");
  const v=parseFloat(String(F.troco).replace(",","."));
  if(F.pag=="Dinheiro"&&!F.semTroco&&(isNaN(v)||v<total()))er.push("Informe com quanto vai pagar (valor maior ou igual ao total) ou marque “Não preciso de troco”.");
@@ -162,8 +181,8 @@ function send(){grab();const ent=F.tipo=="entrega",er=[];
  m+=`\n*Subtotal:* ${R(sub())}\n`;if(ent)m+=`*Taxa de entrega:* ${CFG.bairros.length?R(fee()):"a confirmar"}\n`;
  m+=`*Total do pedido:* ${R(total())}${ent&&!CFG.bairros.length?" (sem taxa de entrega)":""}\n\n*Forma de pagamento:* ${F.pag}\n`;
  if(F.pag=="Dinheiro")m+=F.semTroco?`*Troco:* não preciso de troco\n`:`*Valor para pagamento em dinheiro:* ${R(v)}\n*Troco:* ${R(v-total())}\n`;
- m+=`*Status do pagamento:* pendente (a confirmar pela loja)\n`;
- if(ent)m+=`\n*Endereço de entrega:* ${F.end} — ${F.bairro}${F.comp?" ("+F.comp+")":""}\n`;
+ m+=`*Status do pagamento:* pendente (a confirmar pela loja)\n`;if(F.pag=="Pix")m+=`*Pix:* vou enviar o comprovante nesta conversa\n`;
+ if(ent)m+=`\n*Endereço de entrega:* ${F.end}, ${F.num} — ${F.bairro} — CEP ${F.cep}${F.comp?" ("+F.comp+")":""}\n`;
  m+=`*Observações:* ${F.obs||"—"}`;
  window.open("https://wa.me/"+CFG.whatsapp+"?text="+encodeURIComponent(m),"_blank");
  pn.innerHTML=`<button class="x" onclick="closeS()">✕</button><h2>Pedido enviado! 🎉</h2><p>Seu pedido foi aberto no WhatsApp. <b>Aperte “enviar” lá</b> para a loja receber. Se não abriu, toque abaixo.</p><button class="btn wa" onclick="send()">Abrir WhatsApp de novo</button><div class="row"><button class="btn alt" onclick="cart=[];save();bar();closeS()">Começar novo pedido</button></div>`}
